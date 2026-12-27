@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=auto">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'">
 <link rel="icon" href="data:,">
 <meta name="theme-color" content="#101f2b"><title>Voltyard · Fleet safety simulator</title>
@@ -17,7 +17,7 @@ input{appearance:none}input::-webkit-slider-thumb{appearance:none;width:14px;hei
 </style></head><body>
 <canvas id="view" tabindex="0" aria-label="Simulated 3D electric truck depot. Click a truck to inspect its battery, or open Fleet to choose a vehicle. Drag to orbit, scroll to zoom."></canvas>
 <canvas id="hud" aria-hidden="true"></canvas><div id="controls" aria-label="Simulator controls"></div><div id="live" role="status" aria-live="polite"></div>
-<div id="load"><b>VOLTYARD</b>Starting depot simulation…</div>
+<div id="load"><b>VOLTYARD</b><span>Starting depot simulation…</span><noscript>Enable JavaScript to run this simulation.</noscript></div>
 <!-- The MIT License
 
 Copyright © 2010-2024 three.js authors
@@ -150,7 +150,7 @@ let seed=61882;
 function rnd(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
 const pick=a=>a[Math.floor(rnd()*a.length)];
 const scene=new T.Scene(), studio=new T.Scene();
-const canvas=document.getElementById('view'),hud=document.getElementById('hud'),ctx=hud.getContext('2d'),controls=document.getElementById('controls');
+let canvas=document.getElementById('view'),hud=document.getElementById('hud'),ctx=hud.getContext('2d'),controls=document.getElementById('controls');
 let W=0,H=0,D=1, scale=1, uw=0,uh=0, compact=false;
 let shader, gl, soft, Wpx,Hpx;
 const colors=new Map();
@@ -508,7 +508,7 @@ function truck(i,root){
 const ramp=[[20,'368ff1'],[31,'22c6d1'],[36,'49dc94'],[43,'b9ed51'],[52,'ffd244'],[63,'ff8524'],[78,'ff3737'],[100,'ef174e']];
 function heat(t){
  for(let i=1;i<ramp.length;i++){let a=ramp[i-1],b=ramp[i];if(t<b[0])return lerpColor(a[1],b[1],clamp((t-a[0])/(b[0]-a[0])))}
- return rgb(ramp.at(-1)[1])
+ return rgb(ramp[ramp.length-1][1])
 }
 const cellPos=[],cells=[],modules=[],trucksInStudio=[];
 const rig=new T.Group();studio.add(rig);
@@ -1539,14 +1539,27 @@ let uniforms;
 function initRenderer(){
  let context=null;
  try{context=canvas.getContext('webgl2',{antialias:true,alpha:true,powerPreference:'high-performance',preserveDrawingBuffer:false})}catch{}
- if(context){
+ if(context)try{
  gl=new T.WebGLRenderer({canvas,context,antialias:true,alpha:true});gl.autoClear=false;
  const sz=Math.min(2048,gl.capabilities.maxTextureSize);
  shadowTarget=new T.WebGLRenderTarget(sz,sz,{minFilter:T.NearestFilter,magFilter:T.NearestFilter,depthTexture:new T.DepthTexture(sz,sz,T.UnsignedIntType)});
  castMat=new T.MeshBasicMaterial({side:T.DoubleSide,colorWrite:false});
  uniforms={sun:{value:sun},sunMatrix:{value:sunMat},mapDepth:{value:shadowTarget.depthTexture},day:{value:1},dusk:{value:0},px:{value:.82/sz},detail:{value:0},haze:{value:new V()},dimming:{value:0}};
  shader=new T.ShaderMaterial({uniforms,vertexShader:vert,fragmentShader:frag,side:T.DoubleSide,transparent:false,toneMapped:false});
- }else{soft=canvas.getContext('2d',{alpha:false});shader=new T.MeshBasicMaterial({side:T.DoubleSide})}
+  gl.debug.onShaderError=()=>{throw Error('WebGL shader unavailable')};
+ return
+ }catch{useCanvas(true);return}
+ useCanvas(false)
+}
+function useCanvas(replace){
+ if(replace){
+ const copy=canvas.cloneNode(false);
+ canvas.replaceWith(copy);canvas=copy
+ }
+ gl=null;soft=canvas.getContext('2d',{alpha:false});
+ if(!soft)throw Error('Canvas unavailable');
+ shader=new T.MeshBasicMaterial({side:T.DoubleSide});
+ scene.overrideMaterial=studio.overrideMaterial=null
 }
 function getLight(inside){
  let hr=(clock/60)%24, alt=sin((hr-6)*PI/12);
@@ -1637,13 +1650,17 @@ let yaw=homeYaw,pitch=homePitch,zoom=1,goalYaw=yaw,goalPitch=pitch,goalZoom=1;
 let focus=0,detailYaw=.88,detailPitch=.63,detailZoom=1,unfocus=null;
 let hover=-1,hotCell=-1,highlight='';
 const up=new V(0,1,0);
+let widePhone=false,fullPanel=false;
 function resize(){
- W=innerWidth;H=innerHeight;
+ W=Math.max(1,innerWidth);H=Math.max(1,innerHeight);
  D=Math.min(devicePixelRatio||1,2,Math.sqrt(4400000/(W*H)));
  scale=Math.max(.72,Math.min(1.36,Math.min(W/1380,H/840)));
- compact=W/H<1.07||W<775;
- if(compact)scale=Math.min(W/410,clamp(W/430,.72,1.09),H/590);
- else scale=Math.min(scale,H/630);
+ widePhone=H<540&&W/H>=1.36;
+ compact=W/H<1.12||W<980||widePhone;
+ fullPanel=!!dialog||roster;
+ if(widePhone&&!fullPanel)scale=Math.min(W/780,H/455,1);
+ else if(compact)scale=Math.min(W/415,1.12,H/610);
+ else scale=Math.min(Math.max(scale,.84),W/1130,H/648);
  uw=W/scale;uh=H/scale;
  hud.width=Math.round(W*D);hud.height=Math.round(H*D);
  let ratio=gl?D:Math.min(1,Math.sqrt(750000/(W*H)));
@@ -1666,14 +1683,18 @@ function lens(dt){
  focus=clamp(focus+(current>=0?.74:-1.18)*dt);
  const t=ease(focus/.81),at=new V(-.9,0,-3.35);
  let span=compact?Math.max(75,82*W/H):Math.max(100,56.8*W/H);
+ if(compact)span=widePhone?Math.max(94,52*W/H):Math.max(81,68*W/H);
  span/=zoom;
+ if(tour)span=tourLens(at,span);
  const f=current>=0?fleet[current]:unfocus;
  if(f)at.lerp(f.v.clone().setY(2.4),t);
  dim=ease((focus-.34)/.66);
- setCam(camera,at,yaw,pitch,mix(span,21,t),compact?0:.037,compact?-.015:-.013);
+ setCam(camera,at,yaw,pitch,mix(span,21,t),tour?0:compact?0:.037,tour?-.022:compact?-.015:-.013);
  const q=ease((focus-.55)/.45),fromYaw=f?yaw-f.o.rotation.y:detailYaw;
  let anchor=at.clone();if(f){anchor.sub(f.o.position);anchor.applyAxisAngle(up,-f.o.rotation.y)}
- setCam(closeCam,anchor.lerp(new V(0,0,0),q),detailYaw+Math.atan2(sin(fromYaw-detailYaw),cos(fromYaw-detailYaw))*(1-q),mix(pitch,detailPitch,q),mix(mix(span,21,t),Math.max(compact?13.15:18.65,12.2*W/H)/detailZoom,q),compact?0:mix(.037,.087,q),mix(compact?-.015:-.013,compact?.027:-.004,q));
+ // Keep the exploded pack between the top readings and bottom controls.
+ const fit=tour?(widePhone?19.8:14)*W/H:widePhone?15.8*W/H:compact?10.1*uw/Math.max(175,uh-(fault?427:342)):12.2*W/H;
+ setCam(closeCam,anchor.lerp(new V(0,0,0),q),detailYaw+Math.atan2(sin(fromYaw-detailYaw),cos(fromYaw-detailYaw))*(1-q),mix(pitch,detailPitch,q),mix(mix(span,21,t),Math.max(compact?13.15:18.65,fit)/detailZoom,q),tour?0:widePhone?.085:compact?0:mix(.037,.087,q),mix(compact?-.015:-.013,tour?-.022:widePhone?-.1:compact?(fault?.062:.008):-.004,q));
  if(f&&focus>=.55)updateInspection(f,q)
 }
 function announce(msg){document.getElementById('live').textContent=msg}
@@ -1696,7 +1717,12 @@ function adjustZoom(factor){
  else goalZoom=clamp(goalZoom*factor,.59,2.47)
 }
 function updateFrame(dt,render=true){
- simNow+=dt;step(dt);lens(dt);
+ if(tour){
+ if(!tour.hold){simNow+=dt;playTour(dt)}
+ if(!tour)return;
+ dt=tour.hold?0:Math.min(.24,dt)
+ }else{simNow+=dt;step(dt)}
+ lens(dt);
  for(let car of cars)car.o.position.x=((elapsed*car.speed+car.start)%192+192)%192-96;
  for(let i=0;i<turbineBlades.length;i++)turbineBlades[i].rotation.z+=paused?0:dt*(.45+i*.042)*speed;
  if(!render)return;
@@ -1708,13 +1734,18 @@ function updateFrame(dt,render=true){
 }
 let last=-1;
 function tick(stamp){
- let dt=last<0?0:clamp((stamp-last)/1000,0,.24);
+ let dt=last<0||document.hidden?0:clamp((stamp-last)/1000,0,tour?60:.24);
  last=stamp;
  updateFrame(dt);
  requestAnimationFrame(tick)
 }
 function start(){
- initRenderer();resize();makeLand();ground();makeCars();createFleet();inspection();bind();updateFrame(0);
+ initRenderer();resize();makeLand();ground();makeCars();createFleet();inspection();
+ try{updateFrame(0)}catch(err){
+ if(!gl)throw err;
+ useCanvas(true);resize();updateFrame(0)
+ }
+ bind();
  document.getElementById('load').remove();requestAnimationFrame(tick)
 }
 
@@ -1754,7 +1785,11 @@ function icon(key,x,y,size,c=paper,weight=2.12){
  if(['bolt','pause','play'].includes(key))ctx.fill(path);else ctx.stroke(path);ctx.restore()
 }
 function rounded(x,y,w,h,r=10){
- ctx.beginPath();ctx.roundRect(x,y,w,h,r)
+ ctx.beginPath();
+ if(ctx.roundRect){ctx.roundRect(x,y,w,h,r);return}
+ r=Math.min(r,w/2,h/2);ctx.moveTo(x+r,y);
+ ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
+ ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()
 }
 function rect(x,y,w,h,r,c,s=null,line=1){
  rounded(x,y,w,h,r);ctx.fillStyle=c;ctx.fill();
@@ -1872,9 +1907,10 @@ function dock(){
 function details(x,y){
  let f=fleet[current],test=f.locked||f.det.sensor>=0,col=hues[f.state];
  if(compact){
- let wd=uw-24;
+ let wd=widePhone?305:uw-24;
  panel(x,y,wd,94,14);icon('truck',x+24,y+24,22,lime);
  txt(f.id,x+44,y+24,18,paper,760);txt(Math.round(f.energy)+'%',x+112,y+24,16,lime,690);
+ if(wd>360)txt(statusNames[f.state],x+wd/2+22,y+24,13,col,650,'center');
  icon('heat',x+wd-93,y+24,19,test?warn:pale);txt((thermalMap==='true'?f.max:f.readMax).toFixed(1)+'°C',x+wd-14,y+24,17,test?warn:paper,710,'right');
  txt(f.amps.toFixed(0)+' A',x+14,y+65,14,pale,600);
  temperatureBar(x+94,y+57,wd-111);return
@@ -1904,7 +1940,7 @@ function fleetList(x,y){
  let w=compact?Math.min(uw-24,360):312,h=Math.min(uh-y-103,565),r=(h-63)/12;
  panel(x,y,w,h,18,'#10212bfa');
  txt('Fleet',x+20,y+28,19,paper,720);
- txt('12 trucks',x+81,y+28,14,pale,555);icon('exit',x+w-26,y+28,19,pale);
+ if(!compact||widePhone)txt('12 trucks',x+81,y+28,14,pale,555);icon('exit',x+w-26,y+28,19,pale);
  area('dismiss',x+w-51,y+3,48,48,'Close fleet list',()=>roster=false);
  for(let f of fleet){
  let yy=y+54+f.i*r,mid=yy+r/2,key='truck'+f.i,danger=f.locked||f.det.sensor>=0,col=danger?warn:hues[f.state];
@@ -1990,7 +2026,8 @@ function cellOverlay(){
  }
  if(k<0)return;
  const [x,y]=cellHits[k],t=(thermalMap==='true'?f.cells:f.measured)[k],col='rgb('+heat(t).map(Math.round).join(',')+')';
- let xx=clamp(x-75,6,uw-156),yy=Math.max(compact?(fault?262:182):81,y-87);
+ let xx=clamp(x-75,6,uw-156),yy=Math.max(tour?97:widePhone?83:compact?(fault?267:182):81,y-87);
+ if(widePhone&&!tour){xx=clamp(xx,325,uw-210);yy=Math.max(57,y-85)}
  if(!compact&&detailZoom<1.19&&Math.abs(detailYaw-.88)<.36){
  xx=clamp(x-168,305,uw-166);
  yy=Math.max(110,Math.min(y-104,uh*.285))
@@ -2000,16 +2037,21 @@ function cellOverlay(){
  txt('Cell '+pad(k+1),xx+13,yy+18,14.5,paper,660);txt(t.toFixed(1)+'°C',xx+137,yy+18,15,col,770,'right')
 }
 function drawUI(){
+ if(widePhone&&fullPanel!==(!!dialog||roster))resize();
  boxes=[];targets=[];cellHits=[];
  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,hud.width,hud.height);
  ctx.setTransform(hud.width/uw,0,0,hud.height/uh,0,0);
  let vignette=ctx.createRadialGradient(uw*.5,uh*.45,uh*.25,uw*.5,uh*.51,Math.hypot(uw,uh)*.58);
  vignette.addColorStop(0,'#04233100');vignette.addColorStop(1,'#06243c4c');ctx.fillStyle=vignette;ctx.fillRect(0,0,uw,uh);
  if(current<0){nightLights();markers()}else cellOverlay();
+ if(tour){tourHUD();syncControls();return}
  let m=compact?12:24;
  brand(m,m);clockControls(uw-m,m);
  if(roster)fleetList(m,m+71);else if(current<0)stats(m,m+71);else details(m,m+71);
- if(!compact||!roster)railControls(uw-m-48,compact&&uh>790?uh-(current<0?344:309):Math.max(compact?260:178,uh*.5-(current<0?93:70)));
+ if(!roster){
+ const railY=compact?widePhone?85:Math.max(current>=0&&fault?268:184,uh-342):Math.max(current<0?269:205,uh*.5-(current<0?93:70));
+ railControls(uw-m-48,railY)
+ }
  if(!compact){
  simTag(m,uh-68);
  let text=current<0?'Click a truck to inspect':'Click a cell to select';
@@ -2020,7 +2062,10 @@ function drawUI(){
  }
  }else{
  let xx=uw-m-144;
- simTag(xx,current<0&&!roster&&!miniStats&&uw>400?m+77:uh-165)
+ if(widePhone)simTag(uw/2-72,27);
+ else if(roster)simTag(m+125,m+84);
+ else if(current<0&&!miniStats)simTag(xx,m+77);
+ else simTag(12,uh-165)
  }
  toolRow();incidentCard();
  dock();
@@ -2053,15 +2098,15 @@ function control(id,x,y,w,h,name,action,style='dark',size=15){
  if(style!=='off')area(id,x,y,w,h,name,action)
 }
 function toolRow(){
- let w=compact?Math.min(uw-24,400):current>=0?425:252;
+ let w=compact?Math.min(uw-24,400):current>=0?425:338;
  let x=compact?(uw-w)/2:current<0?uw-w-24:(uw-w)/2;
  let y=compact?uh-129:current<0?95:25;
- if(compact&&roster)return;
+ if(roster||widePhone&&current<0&&miniStats)return;
  if(!compact&&current>=0&&uw<1190){w=349;x=uw*.49-w/2}
- let list=current>=0?[['trends','Charts'],['actions','Actions'],['bench','Test lab'],['map',thermalMap==='true'?'True °C':'Sensor °C']]:[['bench','Test lab'],['restart','Restart']];
+ let list=current>=0?[['trends','Charts'],['actions','Actions'],['bench','Test lab'],['map',thermalMap==='true'?'True °C':'Sensor °C']]:[['demo','Demo'],['bench','Test lab'],['restart','Restart']];
  panel(x,y,w,48,14);
  let len=(w-8)/list.length;
- list.forEach(([key,label],i)=>control(key,x+6+len*i,y+6,len-4,36,label,()=>key==='map'?thermalMap=thermalMap==='true'?'sensor':'true':modal(key),key==='map'?'lime':'dark',compact?13.5:14.2))
+ list.forEach(([key,label],i)=>control(key,x+6+len*i,y+6,len-4,36,label,()=>key==='demo'?beginTour():key==='map'?thermalMap=thermalMap==='true'?'sensor':'true':modal(key),key==='map'||key==='demo'?'lime':'dark',compact?13.5:14.2))
 }
 function incidentCard(){
  if(roster)return;
@@ -2070,9 +2115,10 @@ function incidentCard(){
  const d=f.det,bad=d.sensor>=0,inj=incident(f),present=current===f.i,trip=d.stops[0];
  const col=f.locked?'#ff8186':bad?'#ffcc6a':'#87d4ff';
  const title=f.locked?(trip.why==='Early warning'?'Early trip':bad?'Sensor trip':'60°C trip'):bad?'Check sensor':'Monitoring';
- const w=compact?uw-24:present?265:300,x=compact?12:present?24:uw-24-w;
+ const w=compact?widePhone?305:uw-24:present?265:300,x=compact?12:present?24:uw-24-w;
  let y=compact?(current>=0?184:130):present?436:154,tall=present&&!compact&&uh>754,h=tall?215:compact?78:106,left=x;
  if(!compact&&present&&uh<678){left=uw-w-24;y=90}
+ if(widePhone&&current<0)y=130;
  if(compact&&miniStats&&current<0)return;
  panel(left,y,w,h,14,f.locked?'#401e2bf7':'#122332f8');rounded(left+.5,y+.5,w-1,h-1,14);ctx.strokeStyle=col;ctx.lineWidth=1;ctx.stroke();
  const L=left+14,R=left+w-14;
@@ -2245,7 +2291,7 @@ function charts(f,x,y,w,h){
  if(i===2){min=Math.min(-50,min);max=Math.max(50,max)}
  let A=L+39,B=R;
  const tx=v=>A+(B-A)*(v-first)/span,ty=v=>Y+78-58*(v-min)/(max-min);
- txt(key,L,Y,14.5,paper,660);txt((+rows.at(-1)[k]).toFixed(i===2?0:1)+unit,B,Y,15,c,700,'right');
+ txt(key,L,Y,14.5,paper,660);txt((+rows[rows.length-1][k]).toFixed(i===2?0:1)+unit,B,Y,15,c,700,'right');
  if(i===0)txt('Sensor '+f.readMax.toFixed(1)+'°C',B-77,Y,small?12:14,'#ffc571',620,'right');
  for(let v of [min,(min+max)/2,max]){
  stroke(A,ty(v),B,ty(v),'#ffffff1b');txt(Math.round(v),A-9,ty(v),11.9,pale,560,'right')
@@ -2258,7 +2304,7 @@ function charts(f,x,y,w,h){
  function curve(idx,color,dashed){
  ctx.beginPath();rows.forEach((r,j)=>{if(!j)ctx.moveTo(tx(r[2]),ty(+r[idx]));else{if(i===2)ctx.lineTo(tx(r[2]),ty(+rows[j-1][idx]));ctx.lineTo(tx(r[2]),ty(+r[idx]))}});
  ctx.strokeStyle=color;ctx.lineWidth=dashed?2.1:2.35;ctx.setLineDash(dashed?[4,4]:[]);ctx.stroke();ctx.setLineDash([]);
- dot(tx(now),ty(+rows.at(-1)[idx]),3.2,color)
+ dot(tx(now),ty(+rows[rows.length-1][idx]),3.2,color)
  }
  curve(k,c,false);if(i===0)curve(16,'#ffc571',true)
  }
@@ -2293,6 +2339,84 @@ function actions(f,x,y,w,h){
  control('opsPause',L+(w-50)/2+10,y+h-66,(w-50)/2,46,paused?'Resume time':'Pause time',()=>paused=!paused,'lime')
 }
 
+
+// A separate fleet shares only the artwork. The tour advances the regular simulation
+// at variable playback rates. No scripted warnings, trips, temperatures or moves.
+let tour=null;
+function beginTour(){
+ const trucks=fleet.slice(),closures=[...blocked],blades=turbineBlades.map(o=>o.rotation.z);
+ const save={elapsed,clock,speed,paused,fault,current,pin,roster,picked,notice,noticeUntil,simNow,alarmAt,modelS,fraction,dialog,afterClose,miniStats,thermalMap,
+ yaw,pitch,zoom,goalYaw,goalPitch,goalZoom,focus,detailYaw,detailPitch,detailZoom,unfocus};
+ tour={time:0,hold:false,bay:false,line:'',restore(){
+ ({elapsed,clock,speed,paused,fault,current,pin,roster,picked,notice,noticeUntil,simNow,alarmAt,modelS,fraction,dialog,afterClose,miniStats,thermalMap,
+ yaw,pitch,zoom,goalYaw,goalPitch,goalZoom,focus,detailYaw,detailPitch,detailZoom,unfocus}=save);
+ fleet.splice(0,fleet.length,...trucks);
+ blocked.clear();for(const n of closures)blocked.add(n);
+ fleet.forEach(f=>place(f,f.pos));refreshBays();
+ turbineBlades.forEach((o,i)=>o.rotation.z=blades[i])
+ }};
+ fleet.splice(0,fleet.length,...trucks.map(({i,o,pack,id})=>({i,o,pack,id,v:new V()})));
+ tourScene(false);last=-1
+}
+function tourScene(bay){
+ restart();tour.bay=bay;pin=false;thermalMap='sensor';focus=0;current=-1;unfocus=null;
+ yaw=goalYaw=bay?.26:.73;pitch=goalPitch=bay?.85:.62;zoom=goalZoom=1;
+ hover=hotCell=-1
+}
+function endTour(){
+ if(!tour)return;
+ tour.restore();tour=null;last=-1;highlight='';hover=hotCell=-1;
+ announce('Demo ended. Your original fleet is back.');updateFrame(0)
+}
+function holdTour(){tour.hold=!tour.hold;last=-1}
+function playTour(dt){
+ if(tour.hold)return;
+ const t=tour.time=Math.min(60,tour.time+dt);
+ if(t>=60){endTour();return}
+ if(t>=30&&!tour.bay)tourScene(true);
+ const bay=tour.bay,u=t-(bay?30:0),i=bay?8:1;
+ // Timeline pairs are elapsed tour seconds and simulated seconds.
+ const track=bay?[[4,0],[14,370],[17,372],[26,496],[30,525]]:[[4,0],[16,445],[20,447],[26,490],[30,535]];
+ if(u>=4&&!fault){inspect(i);startIncident('short')}
+ if(u>=4){
+ const j=track.findIndex(v=>v[0]>u),[a,p]=track[j-1],[b,q]=track[j];
+ const target=Math.floor(mix(p,q,(u-a)/(b-a)));
+ if(target>modelS)step((target-modelS+1e-8)/30);
+ if(u>=(bay?12:19)&&current>=0)back()
+ }
+}
+function tourLens(at,span){
+ const u=tour.time%30,bay=tour.bay,f=fleet[bay?8:1];
+ const target=bay?new V(bays[2],1,mix(7,14,ease((u-15)/10))):f.v.clone().setY(1.1);
+ at.copy(target);
+ const near=bay?Math.max(31,(widePhone?45:36)*W/H):Math.max(19,(widePhone?20:16)*W/H);
+ return mix(near*1.65,near,ease(u/3))
+}
+function tourHUD(){
+ const {bay,time,hold}=tour,u=time%30,f=fleet[bay?8:1],narrow=uw<590;
+ const tripped=f.det.stops[0].why==='Early warning',clear=fleet[7].state===6&&fleet[9].state===6;
+ const line=bay?
+ (u<4?'New run. EV-09 is charging in bay 03.':!tripped?'A short heats cell 40 while charging.':u<17?'Early warning cuts charging to zero.':!clear?'Both neighbours leave their bays.':u<27?'Both trucks reached the refuge.':'The short still heats the isolated cell.'):
+ (u<4?'EV-02 is on the road. Watch its pack.':!tripped?u<10?'An internal short heats cell 40.':'The sensor reading keeps rising.':u<19?'Early warning trips below 60°C.':f.state===9?'EV-02 has stopped on the shoulder.':'EV-02 pulls over with drive power off.');
+ if(tour.line!==line){tour.line=line;announce(line)}
+ const m=narrow?12:20,w=Math.min(uw-2*m,630),x=(uw-w)/2,y=uh-m-100;
+ const col=f.locked?'#ff9589':lime;
+ panel(x,m,w,76,16);
+ icon(bay?'bolt':'route',x+25,m+23,19,lime);
+ txt(bay?'02   /   CHARGING BAY':'01   /   ON ROUTE',x+44,m+23,13.3,lime,730);
+ txt('SIMULATED DATA',x+w-16,m+23,11.5,pale,700,'right',.64);
+ stroke(x+16,m+40,x+w-16,m+40,'#405363');
+ txt(f.id+'   ·   '+statusNames[f.state],x+16,m+57,narrow?14:16,paper,670);
+ txt(f.amps.toFixed(0)+' A    /    '+f.measured[39].toFixed(1)+'°C',x+w-16,m+57,narrow?14:16,col,700,'right');
+ panel(x,y,w,100,16,'#0a1b28fa');
+ txt(line,uw/2,y+25,narrow?16:20,paper,650,'center');
+ rect(x+16,y+46,w-32,3,1.5,'#37505d');rect(x+16,y+46,Math.max(1,(w-32)*time/60),3,1.5,lime);
+ txt('DEMO',x+16,y+74,13,lime,760,'left',.7);
+ txt('0:'+pad(Math.floor(time))+' / 1:00',x+71,y+74,14,pale,620);
+ boxes.push({x:0,y:0,w:uw,h:uh});targets=[];
+ control('hold',x+w-204,y+55,94,39,hold?'Resume':'Pause',holdTour,'dark',14);
+ control('exitTour',x+w-104,y+55,94,39,'Exit demo',endTour,'lime',14)
+}
 
 // Accessible HTML hit areas track the illustrated HUD controls.
 function syncControls(){
@@ -2353,7 +2477,7 @@ function bind(){
  const overBox=(x,y)=>boxes.some(b=>x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h);
  const spacing=()=>{let [a,b]=pointers.values();return Math.hypot(a.x-b.x,a.y-b.y)};
  canvas.addEventListener('pointerdown',e=>{
- if(e.button!==0)return;
+ if(e.button!==0||tour)return;
  let [x,y]=xy(e);if(overBox(x,y))return;
  canvas.setPointerCapture(e.pointerId);
  pointers.set(e.pointerId,{x,y,startX:x,startY:y});
@@ -2362,6 +2486,7 @@ function bind(){
  if(roster)roster=false
  });
  canvas.addEventListener('pointermove',e=>{
+ if(tour){pointers.clear();return}
  const [x,y]=xy(e),q=pointers.get(e.pointerId);
  if(q){
  const two=pointers.size>1,prior=two?spacing():0,dx=x-q.x,dy=y-q.y;
@@ -2382,7 +2507,7 @@ function bind(){
  }
  });
  function release(e){
- let done=pointers.delete(e.pointerId);if(!done)return;
+ let done=pointers.delete(e.pointerId);if(!done||tour)return;
  if(!moved&&!swallow&&e.type==='pointerup'){
  let [x,y]=xy(e);
  if(current<0){let i=truckHit(x,y);if(i>=0)inspect(i)}
@@ -2392,8 +2517,13 @@ function bind(){
  }
  for(let type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,release);
  canvas.addEventListener('pointerleave',()=>{hover=hotCell=-1});
- canvas.addEventListener('wheel',e=>{e.preventDefault();if(dialog)return;adjustZoom(Math.exp(-clamp(e.deltaY,-150,150)*.0017))},{passive:false});
+ canvas.addEventListener('wheel',e=>{e.preventDefault();if(dialog||tour)return;adjustZoom(Math.exp(-clamp(e.deltaY,-150,150)*.0017))},{passive:false});
  window.addEventListener('keydown',e=>{
+ if(tour){
+ if(e.key==='Escape')endTour();
+ else if(e.key===' '&&e.target.tagName!=='BUTTON'){e.preventDefault();holdTour()}
+ return
+ }
  if(e.key==='Escape'){if(dialog)modal('');else if(roster)roster=false;else back();return}
  if(dialog)return;
  if(e.target.tagName==='INPUT'||e.target.tagName==='BUTTON'&&[' ','Enter'].includes(e.key)||e.ctrlKey||e.metaKey||e.altKey)return;
@@ -2411,7 +2541,12 @@ function bind(){
  window.addEventListener('resize',resize);document.addEventListener('visibilitychange',()=>{last=-1});
  canvas.addEventListener('webglcontextrestored',()=>{last=-1;resize()})
 }
-start()
+try{start()}catch(err){
+ const loader=document.getElementById('load');
+ loader.querySelector('span').textContent='Unable to start. Check that canvas is enabled in your browser.';
+ const link=document.createElement('a');link.href=location.href;link.textContent='Try again';link.style.color=lime;loader.appendChild(link);
+ console.error(err)
+}
 
 
 })();

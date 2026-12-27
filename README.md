@@ -1,8 +1,43 @@
-# Voltyard | Detector-driven fleet simulator
+# Voltyard · EV fleet safety simulator
 
-**Simulated data throughout.** Double-click index.html in a modern desktop browser. Three.js, the 3D depot, the test results and all calculations run offline. The other files are optional. This is a teaching exercise. Its set points and controls have no real-world safety validation.
+**[Open the live simulator](https://atharva-0026.github.io/voltyard/)** · Choose **Demo** for a 60-second tour · [Interview guide](INTERVIEW.md)
 
-## What changed
+Twelve simulated electric trucks drive routes, return to the depot and charge.  
+Open a truck to inspect its battery, inject a fault and watch the response.  
+Compare three warning rules on the same simulated readings to see what earlier warnings cost.
+
+![Voltyard depot with six charging trucks, live fleet statistics and the green Demo button](screenshot.jpg)
+
+## Results at a glance
+
+**Simulated data only.** The settings were chosen on seeds 1–100 and then frozen. The table covers 400 separate one-hour tests on seeds 101–500. In 138 tests a modelled cell reached 60°C. In 262 it stayed below that limit across the entire pack.
+
+| Rule | Warned before crossing | Median warning time | False stops in 262 runs below 60°C |
+| --- | ---: | ---: | ---: |
+| Previous rule | 138/138 | 391.5 s | 226 (86.3%) |
+| 60°C reading alone | 79/138 | 2.5 s | 100 (38.2%) |
+| Tuned rule · score 59 | 138/138 | 194.5 s | 114 (43.5%) |
+
+The tuned rule cut false stops by 112 compared with the previous rule and lost 197 seconds of median warning time. Against the simple limit it warned early in 59 more cases and made 14 extra false stops.
+
+## Limitations
+
+- These are repeatable simulations. The 60°C boundary is an exercise setting. The model has no vehicle validation and cannot predict fires.
+- The previous rule sometimes fired before a fault even started. That inflates its warning time. All 100 drifting sensors caused stops with every rule.
+- The test runs use hotter air and heavier loads than most tuning runs. Their scenario mix does not establish how frequent faults are in a fleet.
+- The test lab keeps power flowing so every rule sees the same readings. The interactive depot cuts power on a trip. Its outcome can differ.
+
+[Detailed results](#results-on-the-400-test-runs) · [500 runs](Voltyard-500.csv) · [Curve data](Voltyard-curve.csv) · [Equations and constants](#how-a-cell-heats-up)
+
+## Take the tour
+
+From the depot, tap **Demo**. In the first 30 seconds an internal short heats cell 40 in EV-02. Watch the early warning, zero current and roadside stop. The next 30 seconds start a separate run with EV-09 charging in bay 03. Watch its charger switch off and both neighbours move to refuge.
+
+The tour changes playback speed and camera position. It uses the same detector as a manual drill. **Pause** holds the tour. **Exit demo** or Escape restores your session immediately. Finishing the minute also returns to your original fleet, including its history and speed.
+
+For offline use, save [index.html](index.html) and open it in a modern browser with JavaScript enabled. Three.js, the scene, the simulation and the test results are embedded. The simulator can draw the scene in software when WebGL 2 is unavailable. Slower devices may render fewer frames.
+
+## How isolation works
 
 An instructor can start a fault. The controller cannot see that button, the injected cell, the scenario type or the model’s true temperatures. It receives 96 probe values every five seconds, with their sampling time. The controller keeps the same history when a fault starts. The physical model, the instructor’s view and the scoring code still know what happened so you can compare the reading with the simulated truth.
 
@@ -149,7 +184,7 @@ The tuned false-stop percentage rose from 37.5% in tuning to 43.5% in testing. M
 On the curve, higher means more advance warning. Farther left means fewer false stops. Every point on the connected line is an early score. Orange and blue show the two separate comparators. The green ring is the frozen score. The practical choice depends on the cost of stopping a truck and the time needed to respond. The exercise does not estimate those costs.
 
 - **Voltyard-500.csv** contains all 500 simulated trials with a split column. Times are seconds from trial start. A value of −1 means no event. Truth is the physical crossing. Legacy and threshold are comparator times. Columns s46 to s59 are the first stop times for the tested scores. Sensor is the drift flag time and suspect is its cell number, with zero meaning none. The gap and relative rise fields describe that first flag. An empty lead indicates no paired alarm and physical event. Scenario settings for inactive fault types are unused.
-- **Voltyard-curve.csv** gives totals for 11 scores plus both baselines for each split. The selected column marks the frozen rule. Voltyard-curve.png plots the test results.
+- **Voltyard-curve.csv** gives totals for 11 scores plus both baselines for each split. The selected column marks the frozen rule. Choose **Show curve** in the test lab to see the plot.
 - **Charts → Export CSV** saves the selected truck’s last 3,600 records at most, including events, snapshots and ten-second samples. After the limit the oldest 100 rows are trimmed together. An event can share a timestamp with a regular reading. The chart shows up to 30 minutes. The solid temperature line tracks the current physical maximum. The dashed line tracks the highest reading. Orange marks injection and green marks the detector stop. The red reference is 60°C.
 - The truck file records the injected cell during a drill and the hottest physical cell otherwise. Stop time and reason identify the actual power cut. Probe flag time, suspect cell, gap and relative rise describe a separate diagnosis. Early time is blank on a hard-limit-only trip. Detector times are seconds since restart. A blank means unseen. Incident age and high-temperature duration start at injection. Exposure and all-bays-clear time start at a bay trip.
 
@@ -169,4 +204,3 @@ On the curve, higher means more advance warning. Farther left means fewer false 
 3. US Department of Energy, [Implantation, Activation, Characterization and Prevention/Mitigation of Internal Short Circuits in Lithium-Ion Cells](https://www.energy.gov/sites/prod/files/2014/03/f10/es142_sriramulu_2012_p.pdf), slide 3. Background on why a local short can persist despite external isolation.
 
 The links are optional reading. All other constants, operating limits, operator behaviours and scenarios are assumptions for the exercise. No production battery management system, sensor logs or manufacturer calibration were used.
-
